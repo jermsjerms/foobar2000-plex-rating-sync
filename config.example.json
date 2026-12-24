@@ -1,0 +1,8 @@
+{
+  "plex_url": "http://CHANGE_ME:32400",
+  "plex_token": "",
+  "library": "Music",
+  "tag_name": "STARS",
+  "plex_path_prefix": "CHANGE_ME",
+  "local_path_prefix": "CHANGE_ME"
+}
