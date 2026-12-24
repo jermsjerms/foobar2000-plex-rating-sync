@@ -1,0 +1,13 @@
+# Your personal settings and token. Never commit these.
+config.json
+
+# Local state and logs written by the script
+plex_rating_cache*.json
+plex_sync_log.csv
+
+# Tag backups made with --backup
+tagbackup/
+
+# Python
+__pycache__/
+*.pyc
