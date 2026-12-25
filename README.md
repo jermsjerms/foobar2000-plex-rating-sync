@@ -19,6 +19,19 @@ Two-way sync between **foobar2000** rating tags and **Plex** music ratings. Rate
 place and the next sync copies that change to the other side. Works with MP3 (ID3), M4A/MP4,
 FLAC, OGG and Opus files.
 
+## Download (pre-built Windows app)
+
+Every [release](../../releases) includes a zip with two ready-to-run Windows executables — no
+Python installation needed:
+
+- `setup_gui.exe` — the setup/run window (double-click it)
+- `sync_plex_ratings.exe` — the sync engine (the GUI finds it automatically; you can also
+  double-click it on its own for a console sync)
+
+Put both files in the same folder (any folder — e.g. your music folder). On first run the GUI
+creates `config.json` **next to the executables**, along with the cache and the logs.
+Prefer the command line or running from source? See Quick start below.
+
 ## Features
 
 - **Two-way sync** — file tag → Plex and Plex → file tag, decided per track.
@@ -52,7 +65,8 @@ Instead of editing `config.json` by hand, run the setup window:
 python setup_gui.py
 ```
 
-(or double-click `Setup GUI.bat`) It lets you:
+(or double-click `Setup GUI.bat` — or just run the packaged `setup_gui.exe` from a release zip)
+It lets you:
 
 - enter the Plex URL, token and library — with a **Test connection** button that verifies your
   settings and fills the library dropdown from your server,

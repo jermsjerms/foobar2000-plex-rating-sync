@@ -39,7 +39,11 @@ from mutagen.id3 import ID3, ID3NoHeaderError, TXXX
 from mutagen.mp4 import MP4, MP4FreeForm
 from plexapi.server import PlexServer
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, "frozen", False):
+    # Packaged exe: keep config/cache/logs next to the executable, not in temp
+    HERE = os.path.dirname(sys.executable)
+else:
+    HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = os.path.join(HERE, "config.json")
 EXAMPLE_CONFIG = os.path.join(HERE, "config.example.json")
 CACHE_FILE = os.path.join(HERE, "plex_rating_cache.json")
@@ -398,8 +402,11 @@ if __name__ == "__main__":
     try:
         main()
     except SystemExit as e:
-        # sys.exit("message") from config errors: keep the window open too
-        if e.code not in (0, None):
+        # sys.exit("message") from config errors: show/log it, keep the window open
+        if isinstance(e.code, str) and e.code:
+            log_line(f"ERROR: {e.code}")
+            exit_code = 1
+        elif e.code not in (0, None):
             exit_code = e.code if isinstance(e.code, int) else 1
     except Exception as e:
         log_line(f"FATAL ERROR: {type(e).__name__}: {e}")

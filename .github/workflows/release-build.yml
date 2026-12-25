@@ -1,0 +1,46 @@
+name: Build release app
+
+# Builds the Windows executables with PyInstaller and attaches a tidy zip
+# to the GitHub release for every v* tag.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pyinstaller
+
+      - name: Build GUI and sync executables
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name setup_gui setup_gui.py
+          pyinstaller --noconfirm --onefile --name sync_plex_ratings sync_plex_ratings.py
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}"
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          Copy-Item dist\setup_gui.exe pkg\
+          Copy-Item dist\sync_plex_ratings.exe pkg\
+          Copy-Item README.md, config.example.json pkg\
+          Compress-Archive -Path pkg\* -Destination "foobar2000-plex-rating-sync-$ver-win64.zip"
+
+      - name: Create release with zip
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: foobar2000-plex-rating-sync-${{ github.ref_name }}-win64.zip
