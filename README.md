@@ -6,14 +6,9 @@
 ![Plex](https://img.shields.io/badge/Plex-API-E5A00D?style=flat-square&logo=plex&logoColor=white)
 ![Sync: two-way](https://img.shields.io/badge/Sync-two--way-2ea44f?style=flat-square)
 
-<!--
-Optional live badges. These only display once the repository is PUBLIC.
-Check that jermsjerms/foobar2000-plex-rating-sync matches your GitHub username/repository name, then delete the
-first and last lines of this block (the comment markers) to turn them on:
-
 [![Latest release](https://img.shields.io/github/v/release/jermsjerms/foobar2000-plex-rating-sync?style=flat-square)](../../releases)
 [![Downloads](https://img.shields.io/github/downloads/jermsjerms/foobar2000-plex-rating-sync/total?style=flat-square)](../../releases)
--->
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
 Two-way sync between **foobar2000** rating tags and **Plex** music ratings. Rate a song in either
 place and the next sync copies that change to the other side. Works with MP3 (ID3), M4A/MP4,
