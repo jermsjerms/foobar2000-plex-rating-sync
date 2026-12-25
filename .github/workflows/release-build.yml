@@ -38,9 +38,19 @@ jobs:
           Copy-Item README.md, config.example.json pkg\
           Compress-Archive -Path pkg\* -Destination "foobar2000-plex-rating-sync-$ver-win64.zip"
 
+      - name: Resolve release title from tag message
+        id: title
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          TITLE=$(git tag -l --format='%(contents:subject)' "$TAG" | head -1)
+          [ -z "$TITLE" ] && TITLE="$TAG"
+          echo "name=$TITLE" >> "$GITHUB_OUTPUT"
+
       - name: Create release with zip
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ github.ref_name }}
+          name: ${{ steps.title.outputs.name }}
           generate_release_notes: true
           files: foobar2000-plex-rating-sync-${{ github.ref_name }}-win64.zip
