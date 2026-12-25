@@ -14,8 +14,8 @@ Two-way sync between **foobar2000** rating tags and **Plex** music ratings. Rate
 place and the next sync copies that change to the other side. Works with MP3 (ID3), M4A/MP4,
 FLAC, OGG and Opus files.
 
-<!-- Screenshot: drop docs/screenshots/gui-setup.png then uncomment the next line -->
-<!-- ![Screenshot](docs/screenshots/gui-setup.png) -->
+## Screenshots
+![Setup GUI](docs/screenshots/gui-setup.png)
 
 ## Download (pre-built Windows app)
 
