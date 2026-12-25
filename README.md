@@ -44,6 +44,27 @@ output is saved to `sync_plex_ratings.log` next to the script.
 
 > Close foobar2000 first so it isn't holding the files open while their tags are rewritten.
 
+## GUI setup (recommended for first-time users)
+
+Instead of editing `config.json` by hand, run the setup window:
+
+```powershell
+python setup_gui.py
+```
+
+(or double-click `Setup GUI.bat`) It lets you:
+
+- enter the Plex URL, token and library — with a **Test connection** button that verifies your
+  settings and fills the library dropdown from your server,
+- **auto-detect the path prefixes**: paste one full path of the same file from Plex (Get Info →
+  View XML → `file=...`) and from your PC, and it computes both prefixes for you,
+- pick the rating tag name, with a built-in explanation of foobar2000's STARS tag vs. its
+  built-in Rating/POPM system (see below),
+- run **Dry run** and **Sync now** with the output streaming live into a log pane.
+
+It writes the same `config.json` described below, so the GUI and the CLI stay fully
+interchangeable — everything can also be done from the command line at any time.
+
 ## Configuration (`config.json`)
 
 The script will not run until every `CHANGE_ME` value is set. `config.json` is gitignored, so your
@@ -96,6 +117,27 @@ More examples:
 If the paths don't line up, the summary at the end of every run will show tracks counted as
 `unmapped` or `missing`. Run with `--dry-run` first to check.
 
+## foobar2000: use the STARS tag, not the built-in Rating
+
+foobar2000 has two rating systems and they are stored differently. This sync reads and writes
+only the first one:
+
+| System | Where it is stored | Scale | Read by this sync? |
+| --- | --- | --- | --- |
+| **STARS** custom tag | `TXXX:STARS` (MP3), `STARS` field (FLAC/OGG/Opus), iTunes free-form field (M4A) | 0.5–5 stars, halves OK | **Yes** |
+| Built-in **Rating** / `RATING` field | `POPM` frame (MP3), `RATING` tag (FLAC/OGG) | whole stars 1–5 | No |
+
+To rate in foobar2000 in a way the sync picks up:
+
+1. Select track(s) → **Properties** (Alt+Enter) → add or edit a custom field named `STARS`
+   with a value like `4` or `4.5`.
+2. For speed, bind hotkeys or a Masstagger action that sets the `STARS` field.
+3. Already using the built-in Rating/POPM system? Convert it to `STARS` once (Masstagger or
+   Mp3tag), then rate through `STARS` from then on.
+
+If your workflow uses a different tag name, set `tag_name` in `config.json` to match exactly what
+foobar2000 writes.
+
 ## Usage
 
 ```
@@ -108,6 +150,7 @@ python sync_plex_ratings.py [options]
   --only TEXT                 only process tracks whose file path contains TEXT
   --force                     ignore the cache and re-compare everything
   --keep-removals             don't propagate rating removals between the two sides
+  --no-pause                  don't wait for a keypress before closing (used by the GUI)
 ```
 
 ### How it decides (per track)

@@ -243,6 +243,8 @@ def main():
     ap.add_argument("--only", metavar="TEXT", help="only tracks whose file path contains TEXT")
     ap.add_argument("--keep-removals", action="store_true",
                     help="don't propagate rating removals between the two sides")
+    ap.add_argument("--no-pause", action="store_true",
+                    help="don't wait for a keypress before closing (used by the GUI)")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -402,14 +404,15 @@ if __name__ == "__main__":
     except Exception as e:
         log_line(f"FATAL ERROR: {type(e).__name__}: {e}")
         exit_code = 1
-    # Hold the cmd window open until any key is pressed
-    print("Press any key to close...")
-    try:
-        import msvcrt
-        msvcrt.getch()
-    except ImportError:
+    # Hold the cmd window open until any key is pressed (skipped with --no-pause)
+    if "--no-pause" not in sys.argv:
+        print("Press any key to close...")
         try:
-            input()
-        except EOFError:
-            pass
+            import msvcrt
+            msvcrt.getch()
+        except ImportError:
+            try:
+                input()
+            except EOFError:
+                pass
     sys.exit(exit_code)
