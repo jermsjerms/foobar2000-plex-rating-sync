@@ -1,0 +1,19 @@
+# Normalize line endings on checkout; keep Windows scripts and binaries stable
+* text=auto
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaries - never touch
+*.exe binary
+*.dll binary
+*.pdb binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.gif binary
+*.zip binary
+*.7z binary
+*.psarc binary
+*.wem binary

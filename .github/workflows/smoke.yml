@@ -1,0 +1,29 @@
+name: Smoke tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile check
+        run: python -m py_compile sync_plex_ratings.py setup_gui.py
+
+      - name: CLI responds
+        run: python sync_plex_ratings.py --no-pause --help
+
+      - name: Path-mapping logic
+        run: python -c "import setup_gui; assert setup_gui.derive_prefixes('D:/Music/A/song.mp3', 'D:/Music/A/song.mp3') == ('', ''); print('derive OK')"
