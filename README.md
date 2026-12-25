@@ -193,3 +193,7 @@ Using the value both sides agreed on at the last run:
 - Removing a rating is only propagated if the track had a known rating at the last sync.
 - Tested with foobar2000's `STARS` tag; other tag names work via `tag_name` in the config.
 - Close foobar2000 during a run; rewriting tags while it holds files open can fail (errors are logged and retried next run).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
