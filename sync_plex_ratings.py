@@ -13,12 +13,17 @@ Options:
   --backup DIR                copy a file to DIR before its tag is rewritten
   --only TEXT                 only process tracks whose file path contains TEXT
   --force                     ignore the cache and re-compare everything
+  --keep-removals             old behaviour: a rating removed on one side
+                              is never propagated to the other
 
 How it decides (per track), using the value both sides agreed on at the last run:
   only the file's tag changed -> pushed to Plex
   only the Plex rating changed -> written into the file's tag
   both changed and differ      -> conflict, resolved by --prefer
-Removing a rating on one side never removes it on the other side.
+Removing a rating on one side clears it on the other side too (use
+--keep-removals for the old behaviour where removals are left alone).
+Every run is also appended, with timestamps, to sync_plex_ratings.log next
+to this script, so results survive even if the console window closes.
 Close foobar2000 first so it isn't holding files open.
 """
 import argparse
@@ -39,6 +44,19 @@ DEFAULT_CONFIG = os.path.join(HERE, "config.json")
 EXAMPLE_CONFIG = os.path.join(HERE, "config.example.json")
 CACHE_FILE = os.path.join(HERE, "plex_rating_cache.json")
 LOG_FILE = os.path.join(HERE, "plex_sync_log.csv")
+LOG_TXT = os.path.join(HERE, "sync_plex_ratings.log")
+
+
+def log_line(msg):
+    """Print to console and append a timestamped entry to the text log."""
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{stamp}] {msg}"
+    print(line)
+    try:
+        with open(LOG_TXT, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass  # logging must never break the sync itself
 
 
 # ---------------------------------------------------------------- config
@@ -166,6 +184,37 @@ def write_stars(path, stars, tag):
         raise ValueError(f"unsupported format {ext}")
 
 
+def remove_stars(path, tag):
+    """Delete the rating tag entirely (used when a rating was cleared)."""
+    tag = tag.upper()
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".mp3":
+        try:
+            tags = ID3(path)
+        except ID3NoHeaderError:
+            return
+        for frame in list(tags.getall("TXXX")):
+            if frame.desc.upper() == tag:
+                tags.delall(f"TXXX:{frame.desc}")
+        tags.save(path, v2_version=3 if tags.version[1] == 3 else 4)
+    elif ext in (".m4a", ".mp4"):
+        audio = MP4(path)
+        if audio is None or audio.tags is None:
+            return
+        for key in [k for k in audio.tags.keys() if k.upper().endswith(":" + tag)]:
+            del audio.tags[key]
+        audio.save()
+    elif ext in (".flac", ".ogg", ".opus"):
+        audio = File(path)
+        if audio is None or audio.tags is None:
+            return
+        for key in [k for k in list(audio.tags.keys()) if k.upper().endswith(tag)]:
+            del audio.tags[key]
+        audio.save()
+    else:
+        raise ValueError(f"unsupported format {ext}")
+
+
 def resolve_conflict(prefer, track, file_mtime):
     """Return 'push' (file -> Plex) or 'pull' (Plex -> file)."""
     if prefer == "file":
@@ -192,22 +241,29 @@ def main():
     ap.add_argument("--prefer", choices=["newest", "file", "plex"], default="newest")
     ap.add_argument("--backup", metavar="DIR", help="back up files here before rewriting tags")
     ap.add_argument("--only", metavar="TEXT", help="only tracks whose file path contains TEXT")
+    ap.add_argument("--keep-removals", action="store_true",
+                    help="don't propagate rating removals between the two sides")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
     tag = cfg["tag_name"]
     to_local = make_path_mapper(cfg["plex_path_prefix"], cfg["local_path_prefix"])
 
+    mode = "DRY RUN" if args.dry_run else "LIVE"
+    log_line(f"=== Sync run started ({mode}) "
+             f"[prefer={args.prefer}, only={args.only or 'all'}, force={args.force}, "
+             f"backup={args.backup or 'off'}, keep_removals={args.keep_removals}] ===")
+
     cache = {}
     if os.path.exists(CACHE_FILE) and not args.force:
         with open(CACHE_FILE, encoding="utf-8") as f:
             cache = json.load(f)
 
-    print("Connecting to Plex...")
+    log_line("Connecting to Plex...")
     plex = PlexServer(cfg["plex_url"], cfg["plex_token"])
-    print("Fetching track list (this can take a minute on a big library)...")
+    log_line("Fetching track list (this can take a minute on a big library)...")
     tracks = plex.library.section(cfg["library"]).searchTracks()
-    print(f"{len(tracks)} tracks in Plex.")
+    log_line(f"{len(tracks)} tracks in Plex.")
 
     log = None
     log_writer = None
@@ -223,7 +279,7 @@ def main():
     try:
         for i, track in enumerate(tracks, 1):
             if i % 2000 == 0:
-                print(f"  ...{i}/{len(tracks)}")
+                log_line(f"  ...{i}/{len(tracks)}")
             try:
                 plex_path = track.media[0].parts[0].file
             except (IndexError, AttributeError):
@@ -251,8 +307,13 @@ def main():
                 continue
 
             file_val = read_stars(local, tag)
-            file_changed = file_val is not None and file_val != last
-            plex_changed = plex_val is not None and plex_val != last
+            if args.keep_removals:
+                file_changed = file_val is not None and file_val != last
+                plex_changed = plex_val is not None and plex_val != last
+            else:
+                # a rating that disappeared (None) counts as a change so it can propagate
+                file_changed = file_val != last
+                plex_changed = plex_val != last
             label = f"{track.grandparentTitle} - {track.title}"
             new_sync, new_mtime = last, mtime
             action = None
@@ -267,21 +328,29 @@ def main():
             elif file_changed and plex_changed:
                 stats["conflicts"] += 1
                 action = resolve_conflict(args.prefer, track, mtime)
-                print(f"  CONFLICT {label}: file {file_val} vs Plex {plex_val} -> "
-                      f"{'file wins' if action == 'push' else 'Plex wins'}")
+                log_line(f"  CONFLICT {label}: file {file_val} vs Plex {plex_val} -> "
+                         f"{'file wins' if action == 'push' else 'Plex wins'}")
             else:
-                stats["no_change"] += 1   # e.g. a rating was removed on one side: left alone
+                stats["no_change"] += 1   # safety net: sides differ but nothing changed
 
             if action == "push":
-                print(f"  PUSH {label}: Plex {plex_val} -> {file_val}")
+                if file_val is None:
+                    log_line(f"  REMOVE IN PLEX {label}: rating cleared in file -> clearing Plex rating")
+                else:
+                    log_line(f"  PUSH {label}: Plex {plex_val} -> {file_val}")
                 if not args.dry_run:
-                    track.rate(file_val * 2)
+                    track.rate(file_val * 2 if file_val is not None else 0)
                     log_writer.writerow([datetime.datetime.now().isoformat(timespec="seconds"),
-                                         "file->plex", local, plex_val, file_val])
+                                         "file->plex", local,
+                                         "removed" if plex_val is None else plex_val,
+                                         "removed" if file_val is None else file_val])
                 new_sync = file_val
                 stats["pushed"] += 1
             elif action == "pull":
-                print(f"  PULL {label}: file {file_val} -> {plex_val}")
+                if plex_val is None:
+                    log_line(f"  REMOVE IN FILE {label}: rating cleared in Plex -> removing the rating tag")
+                else:
+                    log_line(f"  PULL {label}: file {file_val} -> {plex_val}")
                 if not args.dry_run:
                     try:
                         if args.backup:
@@ -290,12 +359,17 @@ def main():
                             if not os.path.exists(dest):
                                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                                 shutil.copy2(local, dest)
-                        write_stars(local, plex_val, tag)
+                        if plex_val is None:
+                            remove_stars(local, tag)
+                        else:
+                            write_stars(local, plex_val, tag)
                         new_mtime = os.path.getmtime(local)
                         log_writer.writerow([datetime.datetime.now().isoformat(timespec="seconds"),
-                                             "plex->file", local, file_val, plex_val])
+                                             "plex->file", local,
+                                             "removed" if file_val is None else file_val,
+                                             "removed" if plex_val is None else plex_val])
                     except Exception as e:
-                        print(f"    ERROR writing {local}: {e}")
+                        log_line(f"    ERROR writing {local}: {e}")
                         stats["errors"] += 1
                         continue   # leave cache alone so it retries next run
                 new_sync = plex_val
@@ -309,13 +383,33 @@ def main():
             with open(CACHE_FILE, "w", encoding="utf-8") as f:
                 json.dump(cache, f)
 
-    print("\nDone." + (" (dry run, nothing written)" if args.dry_run else ""))
-    for k, v in stats.items():
-        print(f"  {k}: {v}")
+    log_line("Done." + (" (dry run, nothing written)" if args.dry_run else ""))
+    summary = ", ".join(f"{k}: {v}" for k, v in stats.items())
+    log_line(f"  Summary -> {summary}")
     if stats["unmapped"] or stats["missing"]:
-        print("\nNote: 'unmapped' or 'missing' above means the path mapping in config.json "
-              "doesn't match your files. See README, \"Path mapping\".")
+        log_line("Note: 'unmapped' or 'missing' above means the path mapping in config.json "
+                 "doesn't match your files. See README, \"Path mapping\".")
 
 
 if __name__ == "__main__":
-    main()
+    exit_code = 0
+    try:
+        main()
+    except SystemExit as e:
+        # sys.exit("message") from config errors: keep the window open too
+        if e.code not in (0, None):
+            exit_code = e.code if isinstance(e.code, int) else 1
+    except Exception as e:
+        log_line(f"FATAL ERROR: {type(e).__name__}: {e}")
+        exit_code = 1
+    # Hold the cmd window open until any key is pressed
+    print("Press any key to close...")
+    try:
+        import msvcrt
+        msvcrt.getch()
+    except ImportError:
+        try:
+            input()
+        except EOFError:
+            pass
+    sys.exit(exit_code)

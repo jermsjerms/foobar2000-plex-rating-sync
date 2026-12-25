@@ -4,6 +4,7 @@ config.json
 # Local state and logs written by the script
 plex_rating_cache*.json
 plex_sync_log.csv
+*.log
 
 # Tag backups made with --backup
 tagbackup/

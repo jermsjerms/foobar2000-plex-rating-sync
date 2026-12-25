@@ -1,61 +1,87 @@
-# foobar2000-plex-rating-sync
+# foobar2000 ⇄ Plex Rating Sync
 
-Two-way sync between **foobar2000** star ratings (stored inside each music file as a tag) and **Plex** music ratings.
+![Made with Claude](https://img.shields.io/badge/Made%20with-Claude-D97757?style=flat-square&logo=claude&logoColor=white)
+![Python 3](https://img.shields.io/badge/Python-3-3776AB?style=flat-square&logo=python&logoColor=white)
+![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white)
+![Plex](https://img.shields.io/badge/Plex-API-E5A00D?style=flat-square&logo=plex&logoColor=white)
+![Sync: two-way](https://img.shields.io/badge/Sync-two--way-2ea44f?style=flat-square)
 
-Plex never reads rating tags from your files and never writes them back. This script bridges the gap using the Plex API and [`mutagen`](https://mutagen.readthedocs.io/):
+<!--
+Optional live badges. These only display once the repository is PUBLIC.
+Check that jermsjerms/foobar2000-plex-rating-sync matches your GitHub username/repository name, then delete the
+first and last lines of this block (the comment markers) to turn them on:
 
-- Rate a track in foobar2000 -> the rating shows up in Plex.
-- Rate a track in Plex or Plexamp -> the rating is written into the file's tag, so foobar2000 shows it too.
+[![Latest release](https://img.shields.io/github/v/release/jermsjerms/foobar2000-plex-rating-sync?style=flat-square)](../../releases)
+[![Downloads](https://img.shields.io/github/downloads/jermsjerms/foobar2000-plex-rating-sync/total?style=flat-square)](../../releases)
+-->
 
-Because the rating lives in the file, it also survives retagging in foobar2000 (the built-in database rating does not).
+Two-way sync between **foobar2000** rating tags and **Plex** music ratings. Rate a song in either
+place and the next sync copies that change to the other side. Works with MP3 (ID3), M4A/MP4,
+FLAC, OGG and Opus files.
 
-## Requirements
+## Features
 
-- Python 3.8 or newer
-- A Plex server with a music library
-- This PC can read the music files (local drive or network share)
-- Written and tested on Windows. The path handling is cross-platform but has not been tested elsewhere.
+- **Two-way sync** — file tag → Plex and Plex → file tag, decided per track.
+- **Only changes are touched** — a cache of the last agreed values means unchanged tracks are skipped.
+- **Conflicts handled** — if both sides changed, `--prefer newest|file|plex` decides the winner (default: newest).
+- **Removals propagate** — clearing a rating on one side clears it on the other (`--keep-removals` restores the old "removals stay local" behaviour).
+- **Half-star steps** — Plex's 0–10 scale maps to 0–5 stars in 0.5 steps.
+- **Full logging** — every run appends a timestamped entry per action to `sync_plex_ratings.log`, plus a machine-readable `plex_sync_log.csv`.
+- **Dry run** — preview everything with `--dry-run` before writing anything.
+- **Optional backups** — `--backup DIR` copies a file before its tag is rewritten.
 
-## Install
+## Quick start
 
-```
-git clone <this repository>
-cd foobar2000-plex-rating-sync
+```powershell
 pip install -r requirements.txt
+copy config.example.json config.json   # then edit config.json
+python sync_plex_ratings.py --dry-run # preview
+python sync_plex_ratings.py            # for real
 ```
 
-## Configure (required)
+Or just double-click `sync_only.bat`. The window stays open until you press any key, and the same
+output is saved to `sync_plex_ratings.log` next to the script.
 
-Copy `config.example.json` to `config.json` (or just run the script once and it creates `config.json` for you), then edit it. **The script will not run until you change every `CHANGE_ME` value.**
+> Close foobar2000 first so it isn't holding the files open while their tags are rewritten.
+
+## Configuration (`config.json`)
+
+The script will not run until every `CHANGE_ME` value is set. `config.json` is gitignored, so your
+settings and token are never committed.
 
 | Setting | What to put there |
 | --- | --- |
 | `plex_url` | Address of your Plex server, e.g. `http://192.168.1.50:32400` |
-| `plex_token` | Your Plex token (see below). You can leave this empty and set the `PLEX_TOKEN` environment variable instead. |
+| `plex_token` | Your Plex token (see below). Can be left empty and set via the `PLEX_TOKEN` environment variable instead. |
 | `library` | The exact name of your Plex music library, e.g. `Music` |
 | `tag_name` | The tag that holds the rating. Default `STARS`. |
 | `plex_path_prefix` | The start of the file paths **as Plex sees them** (see "Path mapping") |
 | `local_path_prefix` | Where that same folder is **on the PC running this script** |
 
-`config.json` is listed in `.gitignore`, so your settings and token are never committed. **Do not paste your token into any file that is committed to Git.**
-
 Tip: use forward slashes in paths (`D:/Music`). If you use backslashes in JSON you must double each one (`D:\\Music`).
 
 ### Finding your Plex token
 
-In Plex Web, open any item, click the **...** menu, choose **Get Info**, then **View XML**. The address bar of the page that opens ends with `X-Plex-Token=...`. Copy the value after the `=`. (Plex occasionally changes its menus. Search Plex Support for "Finding an authentication token / X-Plex-Token" if this doesn't match.)
+In Plex Web, open any item, click the **...** menu, choose **Get Info**, then **View XML**. The
+address bar of the page that opens ends with `X-Plex-Token=...`. Copy the value after the `=`.
+(Plex occasionally changes its menus. Search Plex Support for "Finding an authentication token /
+X-Plex-Token" if this doesn't match.)
 
-The token belongs to one Plex user. Ratings in Plex are per user, so the script syncs the account that owns the token.
+The token belongs to one Plex user. Ratings in Plex are per user, so the script syncs the account
+that owns the token.
 
 ### Path mapping
 
-Plex stores each track's file path as *Plex* sees it, which is often different from how the PC running this script sees the same file. You tell the script how to translate with two settings.
+Plex stores each track's file path as *Plex* sees it, which is often different from how the PC
+running this script sees the same file. You tell the script how to translate with two settings.
 
-1. In Plex Web, open a track, **...** > **Get Info** > **View XML**, and find `file="..."`. That is the path as Plex sees it, for example:
+1. In Plex Web, open a track, **...** > **Get Info** > **View XML**, and find `file="..."`. That
+   is the path as Plex sees it, for example:
    `\\NAS\Music\Some Artist\Some Album\01 - Song.flac`
 2. Work out where the same file is on your PC, for example:
    `D:\Music\Some Artist\Some Album\01 - Song.flac`
-3. Remove the part they have in common (`Some Artist\Some Album\01 - Song.flac`). What's left at the front of each path are the two settings:
+3. Remove the part they have in common (`Some Artist\Some Album\01 - Song.flac`). What's left at
+   the front of each path are the two settings:
    - `plex_path_prefix`: `//NAS/Music`
    - `local_path_prefix`: `D:/Music`
 
@@ -67,77 +93,46 @@ More examples:
 | `/mnt/music/...` (Plex on Linux) | `\\NAS\music\...` | `/mnt/music` | `//NAS/music` |
 | `D:\Music\...` (Plex on this PC) | `D:\Music\...` | leave both empty | leave both empty |
 
-If the paths don't line up, the summary at the end of every run will show tracks counted as `unmapped` or `missing`. Run with `--dry-run` first to check.
+If the paths don't line up, the summary at the end of every run will show tracks counted as
+`unmapped` or `missing`. Run with `--dry-run` first to check.
 
-## foobar2000 setup
-
-The script reads and writes a normal tag on the file (default name `STARS`, value 1 to 5, half stars allowed such as `3.5`). In foobar2000:
-
-- Use a rating control that writes to a **file tag** with tag name `STARS` and max value `5`.
-- Show it in a playlist column with the pattern `$meta(STARS)`.
-
-The built-in rating from the *Playback Statistics* component is stored in foobar2000's database, not in the file, so it is not what this script syncs.
-
-## Run it
-
-First do a preview on a small slice, then everything, then the real thing:
+## Usage
 
 ```
-python sync_plex_ratings.py --dry-run --only "Some Artist"
-python sync_plex_ratings.py --dry-run
-python sync_plex_ratings.py
+python sync_plex_ratings.py [options]
+
+  --config FILE               use a config file other than ./config.json
+  --dry-run                   show what would change, write nothing
+  --prefer newest|file|plex   who wins when BOTH sides changed (default: newest)
+  --backup DIR                copy a file to DIR before its tag is rewritten
+  --only TEXT                 only process tracks whose file path contains TEXT
+  --force                     ignore the cache and re-compare everything
+  --keep-removals             don't propagate rating removals between the two sides
 ```
 
-A dry run prints `PUSH` (file -> Plex), `PULL` (Plex -> file) and `CONFLICT` lines and changes nothing.
+### How it decides (per track)
 
-| Option | Meaning |
+Using the value both sides agreed on at the last run:
+
+| Situation | Result |
 | --- | --- |
-| `--dry-run` | Show what would change, write nothing |
-| `--only TEXT` | Only tracks whose file path contains `TEXT` |
-| `--prefer newest\|file\|plex` | Who wins if both sides changed (default `newest`) |
-| `--backup DIR` | Copy each file to `DIR` before its tag is rewritten |
-| `--config FILE` | Use a config file other than `config.json` |
-| `--force` | Ignore the cache and compare everything again |
+| Only the file's tag changed | pushed to Plex (`PUSH`) |
+| Only the Plex rating changed | written into the file's tag (`PULL`) |
+| Rating cleared on one side | cleared on the other side too (`REMOVE IN PLEX` / `REMOVE IN FILE`) |
+| Both changed and differ | conflict, resolved by `--prefer` |
+| Neither changed | skipped (fast path via cache) |
 
-**Close foobar2000 before running** so it isn't holding the files open. If foobar2000 still shows old stars afterwards, right-click the tracks and choose **Reload info**.
+## Files it writes (all next to the script, all gitignored)
 
-### How the sync decides
-
-For each track the script compares the file's tag, the Plex rating, and the value both sides agreed on at the last run:
-
-| What changed | Result |
+| File | Purpose |
 | --- | --- |
-| Only the file's tag | Pushed to Plex |
-| Only the Plex rating | Written into the file's tag |
-| Both, to different values | Conflict: `--prefer` decides (default: the newer change) |
+| `sync_plex_ratings.log` | Timestamped human-readable log of every run and action |
+| `plex_sync_log.csv` | Machine-readable row per actual change (time, direction, path, old, new) |
+| `plex_rating_cache.json` | Last agreed rating + file mtime per track, so only changes are processed |
 
-Removing a rating on one side never removes it on the other side.
+## Notes and limitations
 
-Plex stores ratings on a 0-10 scale, so tag values 1-5 become Plex 2-10 (`3.5` becomes 7).
-
-After the first run only files whose modified time changed are re-read, so repeat runs are much faster. The first run on a large library can take a while.
-
-Supported file types for writing: FLAC, OGG, Opus, MP3 (ID3 `TXXX` frame), M4A/MP4. Other types can be read but not written.
-
-Every write is logged in `plex_sync_log.csv` (old and new value per file).
-
-## Run it automatically (Windows)
-
-Rather than slowing down foobar2000's startup, schedule the sync:
-
-1. Open **Task Scheduler** > **Create Basic Task**.
-2. Trigger: **When I log on** (or daily).
-3. Action: **Start a program** > browse to `sync_only.bat` in this folder.
-
-The sync should run while foobar2000 is closed.
-
-## Safety
-
-Pulling a rating from Plex rewrites part of the music file. Before the first real run, test on a small folder with `--only` and consider `--backup`. Back up your library if it matters to you.
-
-## Troubleshooting
-
-- **`unmapped` / `missing` counts are high**: fix the path mapping (see above).
-- **Nothing changes in Plex**: you may have only done a dry run. Refresh Plex Web and look at the *track* ratings (album ratings are a separate field the script doesn't touch).
-- **`PULL` errors**: the file may be read-only or open in another program.
-- **`ModuleNotFoundError`**: run `pip install -r requirements.txt`.
+- Ratings sync in 0.5-star steps; values are rounded to the nearest half star.
+- Removing a rating is only propagated if the track had a known rating at the last sync.
+- Tested with foobar2000's `STARS` tag; other tag names work via `tag_name` in the config.
+- Close foobar2000 during a run; rewriting tags while it holds files open can fail (errors are logged and retried next run).
